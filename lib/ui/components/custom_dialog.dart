@@ -28,7 +28,7 @@ class CustomDialog extends StatelessWidget {
         TextButton(
           onPressed: () {
             onConfirm();
-            Navigator.pop(context); // 다이얼로그 닫기
+            Navigator.pop(context);
           },
           child: Text(confirmText, style: const TextStyle(color: Colors.red)),
         ),
@@ -37,7 +37,7 @@ class CustomDialog extends StatelessWidget {
   }
 }
 
-// 사용 편의를 위한 함수
+
 void showDeleteConfirmDialog(BuildContext context, VoidCallback onConfirm) {
   showDialog(
     context: context,

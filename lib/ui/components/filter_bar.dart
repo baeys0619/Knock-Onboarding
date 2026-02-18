@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../data/model/post_model.dart';
 
-// 필터 상태를 UI에서 관리하기 위한 Enum (UI 전용)
 enum FilterType { all, post, question }
 
 class FilterBar extends StatelessWidget {
@@ -18,7 +16,7 @@ class FilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      color: Colors.white, // 배경색 흰색
+      color: Colors.white,
       child: Row(
         children: [
           _buildFilterChip("전체", FilterType.all),

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../data/model/post_model.dart';
+import '../../bloc/post_detail_bloc.dart';
 
 class PostWritePage extends StatefulWidget {
-  final Post? post; // 수정 모드일 경우 데이터 전달
+  final Post? post;
+  final PostType? initialType;
 
-  const PostWritePage({Key? key, this.post}) : super(key: key);
+  const PostWritePage({Key? key, this.post, this.initialType}) : super(key: key);
 
   @override
   State<PostWritePage> createState() => _PostWritePageState();
@@ -14,17 +17,22 @@ class _PostWritePageState extends State<PostWritePage> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _contentController = TextEditingController();
 
-  // 선택된 카테고리 (기본값 없음)
-  PostType? _selectedType;
+  PostCategory? _selectedCategory;
+
+
+  late PostType _fixedPostType;
 
   @override
   void initState() {
     super.initState();
-    // 수정 모드라면 기존 데이터 채워넣기
+
+    _fixedPostType = widget.initialType ?? widget.post?.type ?? PostType.post;
+
+
     if (widget.post != null) {
       _titleController.text = widget.post!.title;
       _contentController.text = widget.post!.content;
-      _selectedType = widget.post!.type;
+      _selectedCategory = widget.post!.category;
     }
   }
 
@@ -35,142 +43,238 @@ class _PostWritePageState extends State<PostWritePage> {
     super.dispose();
   }
 
-  // 카테고리 선택 바텀 시트
   void _showCategorySheet() {
+    PostCategory tempSelected = _selectedCategory ?? PostCategory.job;
+
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (context) {
-        return Container(
-          padding: const EdgeInsets.only(top: 20, bottom: 40),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                "카테고리 선택",
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12, left: 24, right: 24, bottom: 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[300],
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    const Text(
+                      "카테고리 선택",
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 24),
+
+                    ...PostCategory.values.map((category) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: _buildCategoryItem(
+                          category.label,
+                          category,
+                          tempSelected,
+                              (value) {
+                            setSheetState(() => tempSelected = value);
+                          },
+                        ),
+                      );
+                    }).toList(),
+
+                    const SizedBox(height: 24),
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 56,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          setState(() {
+                            _selectedCategory = tempSelected;
+                          });
+                          Navigator.pop(context);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.black,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: const Text(
+                          "저장",
+                          style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 20),
-              _buildCategoryItem("게시글", PostType.post),
-              _buildCategoryItem("질문", PostType.question),
-              // 스크린샷에 있던 다른 카테고리들 추가 가능 (취업/자소서 등)
-            ],
-          ),
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildCategoryItem(String title, PostType type) {
-    return ListTile(
-      leading: Radio<PostType>(
-        value: type,
-        groupValue: _selectedType,
-        activeColor: Colors.black,
-        onChanged: (value) {
-          setState(() {
-            _selectedType = value;
-          });
-          Navigator.pop(context); // 시트 닫기
-        },
+  Widget _buildCategoryItem(
+      String title,
+      PostCategory type,
+      PostCategory currentGroupValue,
+      Function(PostCategory) onChanged,
+      ) {
+    return GestureDetector(
+      onTap: () => onChanged(type),
+      child: Container(
+        color: Colors.transparent,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: Radio<PostCategory>(
+                value: type,
+                groupValue: currentGroupValue,
+                activeColor: Colors.black,
+                onChanged: (value) {
+                  if (value != null) onChanged(value);
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 16, color: Colors.black87),
+            ),
+          ],
+        ),
       ),
-      title: Text(title),
-      onTap: () {
-        setState(() {
-          _selectedType = type;
-        });
-        Navigator.pop(context);
-      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
+    return BlocListener<PostDetailBloc, PostDetailState>(
+      listener: (context, state) {
+        if (state is PostDetailSuccess) {
+          Navigator.pop(context, true);
+        } else if (state is PostDetailError) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(state.message)),
+          );
+        }
+      },
+      child: Scaffold(
         backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          "글쓰기",
-          style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              // 저장 로직 (추후 BLoC Event 연결)
-              print("저장: ${_titleController.text}, 타입: $_selectedType");
-              Navigator.pop(context);
-            },
-            child: const Text(
-              "등록",
-              style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
-            ),
-          )
-        ],
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 카테고리 선택 영역 (스크린샷 UI)
-            GestureDetector(
-              onTap: _showCategorySheet,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: Colors.grey[200],
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      _selectedType == null
-                          ? "카테고리를 선택하세요"
-                          : (_selectedType == PostType.question ? "질문" : "게시글"),
-                      style: TextStyle(
-                        color: _selectedType == null ? Colors.grey : Colors.black,
-                      ),
-                    ),
-                    const Icon(Icons.arrow_drop_down, color: Colors.grey),
-                  ],
-                ),
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.black),
+            onPressed: () => Navigator.pop(context),
+          ),
+
+          title: const Text(
+            "글쓰기",
+            style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+          ),
+          centerTitle: true,
+          actions: [
+            TextButton(
+              onPressed: () {
+                if (_titleController.text.isEmpty ||
+                    _contentController.text.isEmpty ||
+                    _selectedCategory == null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text("제목, 내용, 카테고리를 모두 입력해주세요.")),
+                  );
+                  return;
+                }
+
+                context.read<PostDetailBloc>().add(
+                  SavePost(
+                    id: widget.post?.id,
+                    title: _titleController.text,
+                    content: _contentController.text,
+                    type: _fixedPostType,
+                    category: _selectedCategory!,
+                  ),
+                );
+              },
+              child: const Text(
+                "등록",
+                style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
               ),
-            ),
-            const SizedBox(height: 24),
-            // 제목 입력
-            const Text("제목을 입력해주세요", style: TextStyle(fontWeight: FontWeight.bold)),
-            TextField(
-              controller: _titleController,
-              decoration: const InputDecoration(
-                hintText: "제목을 입력해주세요.",
-                border: InputBorder.none,
-                hintStyle: TextStyle(color: Colors.grey),
-              ),
-              style: const TextStyle(fontSize: 18),
-            ),
-            const Divider(),
-            // 내용 입력
-            Expanded(
-              child: TextField(
-                controller: _contentController,
-                maxLines: null, // 여러 줄 입력 가능
-                decoration: const InputDecoration(
-                  hintText: "내용을 입력해주세요.",
-                  border: InputBorder.none,
-                  hintStyle: TextStyle(color: Colors.grey),
-                ),
-              ),
-            ),
+            )
           ],
+        ),
+        body: Padding(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+
+              GestureDetector(
+                onTap: _showCategorySheet,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF5F6F8),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        _selectedCategory == null
+                            ? "카테고리를 선택하세요"
+                            : _selectedCategory!.label,
+                        style: TextStyle(
+                          color: _selectedCategory == null ? Colors.grey : Colors.black,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              TextField(
+                controller: _titleController,
+                decoration: const InputDecoration(
+                  hintText: "제목을 입력해주세요",
+                  border: InputBorder.none,
+                  hintStyle: TextStyle(color: Colors.grey, fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const Divider(color: Color(0xFFEEEEEE)),
+              Expanded(
+                child: TextField(
+                  controller: _contentController,
+                  maxLines: null,
+                  decoration: const InputDecoration(
+                    hintText: "내용을 입력해주세요.",
+                    border: InputBorder.none,
+                    hintStyle: TextStyle(color: Colors.grey),
+                  ),
+                  style: const TextStyle(height: 1.5),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
